@@ -1,0 +1,13 @@
+{
+  "domain": "coffee_tracker",
+  "name": "Coffee Tracker",
+  "codeowners": ["@tinfranovic"],
+  "config_flow": true,
+  "dependencies": ["frontend", "http", "lovelace"],
+  "documentation": "https://github.com/tinfranovic/coffee-tracker",
+  "integration_type": "device",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/tinfranovic/coffee-tracker/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}

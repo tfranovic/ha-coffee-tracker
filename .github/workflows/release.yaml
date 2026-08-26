@@ -1,0 +1,29 @@
+name: Release
+
+on:
+  release:
+    types: [published]
+
+jobs:
+  verify-version:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+      - name: Assert manifest and frontend versions match the tag
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          set -euo pipefail
+          version="${TAG#v}"
+          manifest_version="$(python -c "import json;print(json.load(open('custom_components/coffee_tracker/manifest.json'))['version'])")"
+          js_version="$(sed -n 's/^[[:space:]]*const VERSION = "\(.*\)";$/\1/p' custom_components/coffee_tracker/frontend/coffee-tracker-frontend.js | head -n 1)"
+          echo "tag=${version} manifest=${manifest_version} js=${js_version}"
+          if [ "${manifest_version}" != "${version}" ]; then
+            echo "::error::manifest.json version ${manifest_version} does not match tag ${version}"
+            exit 1
+          fi
+          if [ "${js_version}" != "${version}" ]; then
+            echo "::error::frontend VERSION ${js_version} does not match tag ${version}"
+            exit 1
+          fi
