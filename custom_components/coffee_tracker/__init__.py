@@ -27,14 +27,12 @@ from .const import (
     LEGACY_CUPS_AT_LAST_ENTITIES,
     LEGACY_LAST_ENTITIES,
     LEGACY_TODO,
+    PLATFORMS,
 )
 from .coordinator import CoffeeTrackerConfigEntry, CoffeeTrackerCoordinator
 from .services import async_setup_services
 
 _LOGGER = logging.getLogger(__name__)
-
-#: Platforms land in Phase 3; the entry must still set up and unload cleanly.
-_ACTIVE_PLATFORMS: list[str] = []
 
 _UNUSABLE_STATES = {"unknown", "unavailable", ""}
 
@@ -73,7 +71,7 @@ async def async_setup_entry(
         sw_version=version,
     )
 
-    await hass.config_entries.async_forward_entry_setups(entry, _ACTIVE_PLATFORMS)
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_async_options_updated))
     return True
 
@@ -82,7 +80,7 @@ async def async_unload_entry(
     hass: HomeAssistant, entry: CoffeeTrackerConfigEntry
 ) -> bool:
     """Unload a Coffee Tracker config entry."""
-    return await hass.config_entries.async_unload_platforms(entry, _ACTIVE_PLATFORMS)
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 
 async def async_migrate_entry(

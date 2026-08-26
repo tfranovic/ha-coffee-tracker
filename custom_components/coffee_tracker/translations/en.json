@@ -82,7 +82,7 @@
   "entity": {
     "sensor": {
       "cups_total": {
-        "name": "Cups all time"
+        "name": "Cups total"
       },
       "cups_today": {
         "name": "Cups today"

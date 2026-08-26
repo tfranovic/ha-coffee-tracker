@@ -63,6 +63,9 @@ DEFAULT_BEANS: Final = "Unknown"
 UNIT_CUPS: Final = "cups"
 UNIT_DAYS: Final = "days"
 
+MANUFACTURER: Final = "Coffee Tracker"
+MODEL: Final = "Coffee Machine"
+
 # --- Config entry / options ------------------------------------------------
 
 DEFAULT_NAME: Final = "Coffee Machine"
