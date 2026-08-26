@@ -160,6 +160,12 @@
       }
     }
   },
+  "issues": {
+    "frontend_registration_failed": {
+      "title": "Coffee Tracker cards could not be registered",
+      "description": "Home Assistant could not register the Coffee Tracker frontend module ({url}). Its cards and dashboard strategy will show as \"Custom element doesn't exist\". Add the module manually under Settings > Dashboards > Resources as a JavaScript module, then restart Home Assistant."
+    }
+  },
   "services": {
     "log_cup": {
       "name": "Log cup",

@@ -30,6 +30,7 @@ from .const import (
     PLATFORMS,
 )
 from .coordinator import CoffeeTrackerConfigEntry, CoffeeTrackerCoordinator
+from .frontend import async_register_frontend
 from .services import async_setup_services
 
 _LOGGER = logging.getLogger(__name__)
@@ -49,6 +50,9 @@ async def async_setup_entry(
     """Set up Coffee Tracker from a config entry."""
     integration = await async_get_integration(hass, DOMAIN)
     version = str(integration.version) if integration.version else "0.0.0"
+
+    # Serving the bundled card/strategy is instance-wide, not per entry.
+    await async_register_frontend(hass, version)
 
     coordinator = CoffeeTrackerCoordinator(hass, entry)
     coordinator.sw_version = version
