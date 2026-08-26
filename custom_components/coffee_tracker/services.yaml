@@ -1,0 +1,88 @@
+# Structure and selectors only: every name and description lives in
+# strings.json under "services", as hassfest requires.
+
+log_cup:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: coffee_tracker
+    device_id:
+      selector:
+        device:
+          integration: coffee_tracker
+    beans:
+      example: Redhawk City Drug
+      selector:
+        text:
+
+undo_cup:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: coffee_tracker
+    device_id:
+      selector:
+        device:
+          integration: coffee_tracker
+
+log_maintenance:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: coffee_tracker
+    device_id:
+      selector:
+        device:
+          integration: coffee_tracker
+    maintenance_type:
+      required: true
+      example: filter
+      selector:
+        select:
+          translation_key: maintenance_type
+          options:
+            - filter
+            - clean
+            - descale
+
+add_bean_type:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: coffee_tracker
+    device_id:
+      selector:
+        device:
+          integration: coffee_tracker
+    name:
+      required: true
+      example: Redhawk City Drug
+      selector:
+        text:
+
+import_shots:
+  fields:
+    config_entry_id:
+      selector:
+        config_entry:
+          integration: coffee_tracker
+    device_id:
+      selector:
+        device:
+          integration: coffee_tracker
+    shots:
+      required: true
+      example: '[{"when": "2026-08-19T15:17:54-04:00", "beans": "Redhawk City Drug"}]'
+      selector:
+        object:
+    set_total:
+      example: 13
+      selector:
+        number:
+          min: 0
+          max: 100000
+          mode: box

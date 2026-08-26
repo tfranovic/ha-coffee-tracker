@@ -1,0 +1,281 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Add a coffee machine",
+        "description": "Give the machine a name. It becomes the device name and the prefix of every entity ID.",
+        "data": {
+          "name": "Name"
+        },
+        "data_description": {
+          "name": "For example \"Coffee Machine\" or \"Kitchen Espresso\"."
+        }
+      },
+      "import_existing": {
+        "title": "Import the existing setup",
+        "description": "A bespoke coffee tracker (counter, shot-log to-do list and bean input select) was found on this instance. Coffee Tracker can copy the lifetime total, the bean list, the maintenance dates and the whole shot ledger into the new entry. The old helpers are left untouched so you can verify the result before removing them.",
+        "data": {
+          "import_legacy": "Import the existing data"
+        },
+        "data_description": {
+          "import_legacy": "Runs once, when the entry is first set up."
+        }
+      }
+    },
+    "abort": {
+      "already_configured": "A coffee machine with that name is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Coffee Tracker options",
+        "menu_options": {
+          "settings": "Charts and maintenance thresholds",
+          "beans": "Bean types"
+        }
+      },
+      "settings": {
+        "title": "Charts and maintenance thresholds",
+        "description": "The hour window and calendar span drive the bundled cards. Maintenance thresholds are optional; leave one blank to disable it.",
+        "data": {
+          "start_hour": "First hour shown",
+          "end_hour": "Last hour shown",
+          "calendar_months": "Calendar months",
+          "filter_cups": "Water filter: cups threshold",
+          "filter_days": "Water filter: days threshold",
+          "clean_cups": "Cleaning: cups threshold",
+          "clean_days": "Cleaning: days threshold",
+          "descale_cups": "Descaling: cups threshold",
+          "descale_days": "Descaling: days threshold"
+        },
+        "data_description": {
+          "start_hour": "0 is 12-1am, 23 is 11pm-midnight.",
+          "end_hour": "Must not be earlier than the first hour shown.",
+          "calendar_months": "How many months the activity calendar covers.",
+          "filter_cups": "Warn once this many cups have been pulled since the last filter change.",
+          "filter_days": "Warn once this many days have passed since the last filter change.",
+          "clean_cups": "Warn once this many cups have been pulled since the last cleaning cycle.",
+          "clean_days": "Warn once this many days have passed since the last cleaning cycle.",
+          "descale_cups": "Warn once this many cups have been pulled since the last descale.",
+          "descale_days": "Warn once this many days have passed since the last descale."
+        }
+      },
+      "beans": {
+        "title": "Bean types",
+        "description": "Add, rename or remove the bean types offered by the beans selector. Type a new name and press enter to add it.",
+        "data": {
+          "beans": "Bean types"
+        },
+        "data_description": {
+          "beans": "Removing the selected bean type moves the selection to the first remaining one."
+        }
+      }
+    },
+    "error": {
+      "invalid_hour_range": "The first hour shown must not be later than the last hour shown."
+    },
+    "abort": {
+      "not_loaded": "The coffee machine entry is not loaded, so its bean list cannot be edited right now."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "cups_total": {
+        "name": "Cups all time"
+      },
+      "cups_today": {
+        "name": "Cups today"
+      },
+      "cups_this_week": {
+        "name": "Cups this week"
+      },
+      "cups_this_month": {
+        "name": "Cups this month"
+      },
+      "cups_since_filter_change": {
+        "name": "Cups since filter change"
+      },
+      "cups_since_clean": {
+        "name": "Cups since clean"
+      },
+      "cups_since_descale": {
+        "name": "Cups since descale"
+      },
+      "days_since_filter_change": {
+        "name": "Days since filter change"
+      },
+      "days_since_clean": {
+        "name": "Days since clean"
+      },
+      "days_since_descale": {
+        "name": "Days since descale"
+      }
+    },
+    "select": {
+      "beans": {
+        "name": "Beans"
+      }
+    },
+    "button": {
+      "log_cup": {
+        "name": "Log cup"
+      },
+      "undo_cup": {
+        "name": "Undo cup"
+      },
+      "log_filter_change": {
+        "name": "Log filter change"
+      },
+      "log_clean": {
+        "name": "Log clean"
+      },
+      "log_descale": {
+        "name": "Log descale"
+      }
+    },
+    "datetime": {
+      "last_filter_change": {
+        "name": "Last filter change"
+      },
+      "last_clean": {
+        "name": "Last clean"
+      },
+      "last_descale": {
+        "name": "Last descale"
+      }
+    },
+    "todo": {
+      "shot_log": {
+        "name": "Shot log"
+      }
+    }
+  },
+  "selector": {
+    "maintenance_type": {
+      "options": {
+        "filter": "Water filter change",
+        "clean": "Cleaning cycle",
+        "descale": "Descale cycle"
+      }
+    }
+  },
+  "services": {
+    "log_cup": {
+      "name": "Log cup",
+      "description": "Logs one cup of coffee: appends a shot to the ledger and increments the totals.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Coffee machine",
+          "description": "The coffee machine entry to log against. Optional when only one is configured."
+        },
+        "device_id": {
+          "name": "Device",
+          "description": "The coffee machine device to log against. Optional when only one is configured."
+        },
+        "beans": {
+          "name": "Beans",
+          "description": "Bean type for this cup. Defaults to the currently selected beans. An unknown name is added to the list but does not change the selection."
+        }
+      }
+    },
+    "undo_cup": {
+      "name": "Undo cup",
+      "description": "Removes the newest shot from the ledger and decrements the totals. Does nothing when there is nothing to undo.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Coffee machine",
+          "description": "The coffee machine entry to undo against. Optional when only one is configured."
+        },
+        "device_id": {
+          "name": "Device",
+          "description": "The coffee machine device to undo against. Optional when only one is configured."
+        }
+      }
+    },
+    "log_maintenance": {
+      "name": "Log maintenance",
+      "description": "Stamps a maintenance job as done now and snapshots the current cup total, resetting its cups-since and days-since counters.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Coffee machine",
+          "description": "The coffee machine entry to log against. Optional when only one is configured."
+        },
+        "device_id": {
+          "name": "Device",
+          "description": "The coffee machine device to log against. Optional when only one is configured."
+        },
+        "maintenance_type": {
+          "name": "Maintenance type",
+          "description": "Which maintenance job was performed."
+        }
+      }
+    },
+    "add_bean_type": {
+      "name": "Add bean type",
+      "description": "Adds a bean type to the list (trimmed, no duplicates) and selects it.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Coffee machine",
+          "description": "The coffee machine entry to add the bean type to. Optional when only one is configured."
+        },
+        "device_id": {
+          "name": "Device",
+          "description": "The coffee machine device to add the bean type to. Optional when only one is configured."
+        },
+        "name": {
+          "name": "Name",
+          "description": "The bean type to add, for example the roaster and blend."
+        }
+      }
+    },
+    "import_shots": {
+      "name": "Import shots",
+      "description": "Bulk-imports shots into the ledger. Idempotent: a shot with the same instant and bean type is skipped, so re-running an import changes nothing.",
+      "fields": {
+        "config_entry_id": {
+          "name": "Coffee machine",
+          "description": "The coffee machine entry to import into. Optional when only one is configured."
+        },
+        "device_id": {
+          "name": "Device",
+          "description": "The coffee machine device to import into. Optional when only one is configured."
+        },
+        "shots": {
+          "name": "Shots",
+          "description": "A list of shots, each with a 'when' timestamp and a 'beans' name."
+        },
+        "set_total": {
+          "name": "Set total",
+          "description": "Force the lifetime cup total to this value after the import. Leave blank to keep the larger of the current total and the ledger length."
+        }
+      }
+    }
+  },
+  "exceptions": {
+    "unknown_entry": {
+      "message": "No loaded Coffee Tracker config entry with ID {config_entry_id}."
+    },
+    "unknown_device": {
+      "message": "No loaded Coffee Tracker config entry found for device {device_id}."
+    },
+    "no_entries": {
+      "message": "No Coffee Tracker config entry is loaded."
+    },
+    "multiple_entries": {
+      "message": "{count} Coffee Tracker config entries are loaded; specify config_entry_id or device_id."
+    },
+    "unknown_maintenance_type": {
+      "message": "Unknown maintenance type '{maintenance_type}'. Expected filter, clean or descale."
+    },
+    "invalid_bean_name": {
+      "message": "'{name}' is not a valid bean name."
+    },
+    "unknown_shot": {
+      "message": "No shot with ID {uid} exists in the ledger."
+    },
+    "due_must_be_datetime": {
+      "message": "A shot needs a full date and time, not a date on its own."
+    }
+  }
+}
