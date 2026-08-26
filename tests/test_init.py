@@ -18,6 +18,7 @@ from custom_components.coffee_tracker.const import (
     DOMAIN,
     FRONTEND_URL,
     ISSUE_FRONTEND_REGISTRATION_FAILED,
+    STORAGE_KEY_FMT,
 )
 from custom_components.coffee_tracker.frontend import (
     PATH_EXTRA_JS_URL,
@@ -110,6 +111,31 @@ async def test_reload(hass: HomeAssistant, init_integration: MockConfigEntry) ->
 
     assert init_integration.state is ConfigEntryState.LOADED
     assert init_integration.runtime_data.data.total_cups == 1
+
+
+async def test_unload_flushes_a_pending_debounced_save(
+    hass: HomeAssistant,
+    init_integration: MockConfigEntry,
+    hass_storage: dict[str, Any],
+) -> None:
+    """A mutation inside the SAVE_DELAY window is persisted by the unload.
+
+    ``Store.async_delay_save`` only flushes on HA stop/final write, so without
+    an explicit flush in ``async_unload_entry`` the cup logged here would be
+    lost — this is the reload data-loss bug in its narrowest form.
+    """
+    key = STORAGE_KEY_FMT.format(entry_id=init_integration.entry_id)
+    await init_integration.runtime_data.async_log_cup("Regression")
+
+    # No time has passed, so the debounced write has not fired yet.
+    assert key not in hass_storage
+
+    assert await hass.config_entries.async_unload(init_integration.entry_id)
+    await hass.async_block_till_done()
+
+    stored = hass_storage[key]["data"]
+    assert stored["total_cups"] == 1
+    assert [shot["beans"] for shot in stored["shots"]] == ["Regression"]
 
 
 async def test_device_registry_entry(

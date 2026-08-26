@@ -83,7 +83,14 @@ async def async_setup_entry(
 async def async_unload_entry(
     hass: HomeAssistant, entry: CoffeeTrackerConfigEntry
 ) -> bool:
-    """Unload a Coffee Tracker config entry."""
+    """Unload a Coffee Tracker config entry.
+
+    The pending debounced Store write is flushed *first*: Home Assistant only
+    flushes delayed saves on stop/final write, so anything logged inside the
+    ``SAVE_DELAY`` window would otherwise be lost when this entry is unloaded
+    or reloaded.
+    """
+    await entry.runtime_data.async_flush_pending_save()
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 

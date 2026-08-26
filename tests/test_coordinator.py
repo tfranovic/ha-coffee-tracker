@@ -23,6 +23,7 @@ from custom_components.coffee_tracker.const import (
     EVENT_MAINTENANCE_LOGGED,
     EVENT_SHOTS_IMPORTED,
     STORAGE_KEY_FMT,
+    STORAGE_MINOR_VERSION,
     STORAGE_VERSION,
 )
 
@@ -705,3 +706,34 @@ async def test_newer_storage_version_fails_loudly(
 
     assert mock_config_entry.state is ConfigEntryState.SETUP_ERROR
     assert "newer version of Coffee Tracker" in caplog.text
+
+
+async def test_newer_storage_minor_version_fails_loudly(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    hass_storage: dict,
+    caplog,
+) -> None:
+    """A too-new *minor* version is refused by the migration hook itself.
+
+    Home Assistant only pre-empts a too-new **major** version; a newer minor
+    version reaches ``_async_migrate_func``, which must refuse it just as
+    loudly rather than migrating (and truncating) the ledger.
+    """
+    caplog.set_level(logging.ERROR)
+    key = STORAGE_KEY_FMT.format(entry_id=mock_config_entry.entry_id)
+    hass_storage[key] = {
+        "version": STORAGE_VERSION,
+        "minor_version": STORAGE_MINOR_VERSION + 1,
+        "key": key,
+        "data": {"shots": [], "total_cups": 41},
+    }
+    mock_config_entry.add_to_hass(hass)
+
+    assert not await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert mock_config_entry.state is ConfigEntryState.SETUP_ERROR
+    assert "newer version of Coffee Tracker" in caplog.text
+    # The too-new payload must still be on disk, untouched.
+    assert hass_storage[key]["data"]["total_cups"] == 41

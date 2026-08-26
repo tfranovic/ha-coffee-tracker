@@ -20,7 +20,10 @@ from uuid import uuid4
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import (
+    ServiceValidationError,
+    UnsupportedStorageVersionError,
+)
 from homeassistant.helpers.event import (
     async_track_point_in_time,
     async_track_time_change,
@@ -175,8 +178,36 @@ def _empty_data() -> dict[str, Any]:
     }
 
 
+def _log_unsupported_version(key: str, major: int, minor: int | None) -> None:
+    """Log the branded, actionable refusal for a store from a newer release."""
+    _LOGGER.error(
+        "Cannot load %s from storage version %s: it was written by a newer "
+        "version of Coffee Tracker; upgrade the integration or restore a "
+        "backup (refusing to truncate the shot ledger)",
+        key,
+        major if minor is None else f"{major}.{minor}",
+    )
+
+
 class CoffeeTrackerStore(Store[dict[str, Any]]):
     """Store subclass carrying the migration hook from day one."""
+
+    async def async_load(self) -> dict[str, Any] | None:
+        """Load the stored data, branding Home Assistant's own version refusal.
+
+        ``Store._async_load_data`` enforces ``_max_readable_version`` itself and
+        raises :class:`UnsupportedStorageVersionError` *before* it would ever
+        call :meth:`_async_migrate_func`, so a **major** version newer than
+        ``STORAGE_VERSION`` never reaches the guard below — only a too-new minor
+        version does. Log the Coffee Tracker-branded, actionable error on that
+        path too, then let Home Assistant's error propagate so setup fails
+        loudly instead of truncating the shot ledger.
+        """
+        try:
+            return await super().async_load()
+        except UnsupportedStorageVersionError as err:
+            _log_unsupported_version(self.key, err.found_version, None)
+            raise
 
     async def _async_migrate_func(
         self,
@@ -188,19 +219,15 @@ class CoffeeTrackerStore(Store[dict[str, Any]]):
 
         Version ``(1, 1)`` is the only shape that has ever shipped, so this is
         an identity migration. Anything newer than the running code is an error
-        rather than a silent truncation of the shot ledger.
+        rather than a silent truncation of the shot ledger. In practice only a
+        too-new *minor* version arrives here; a too-new major is refused by
+        ``Store`` itself (see :meth:`async_load`).
         """
         if old_major_version > STORAGE_VERSION or (
             old_major_version == STORAGE_VERSION
             and old_minor_version > STORAGE_MINOR_VERSION
         ):
-            _LOGGER.error(
-                "Cannot migrate %s from storage version %s.%s: "
-                "it was written by a newer version of Coffee Tracker",
-                self.key,
-                old_major_version,
-                old_minor_version,
-            )
+            _log_unsupported_version(self.key, old_major_version, old_minor_version)
             raise ValueError(
                 f"Unsupported coffee_tracker storage version "
                 f"{old_major_version}.{old_minor_version}"
@@ -229,6 +256,8 @@ class CoffeeTrackerCoordinator(DataUpdateCoordinator[CoffeeStats]):
             minor_version=STORAGE_MINOR_VERSION,
         )
         self._data: dict[str, Any] = _empty_data()
+        #: True while a debounced Store write is still outstanding.
+        self._pending_save = False
         self._unsub_midnight: CALLBACK_TYPE | None = None
         self._unsub_flip: CALLBACK_TYPE | None = None
         #: Populated by ``async_setup_entry`` from the manifest version.
@@ -245,6 +274,21 @@ class CoffeeTrackerCoordinator(DataUpdateCoordinator[CoffeeStats]):
         self.async_set_updated_data(self._compute())
         self.config_entry.async_on_unload(self.async_shutdown_listeners)
         self._async_schedule_boundaries()
+
+    async def async_flush_pending_save(self) -> None:
+        """Write an outstanding debounced Store save out immediately.
+
+        ``Store.async_delay_save`` only flushes on ``EVENT_HOMEASSISTANT_STOP``
+        / ``EVENT_HOMEASSISTANT_FINAL_WRITE``, never on a config entry unload.
+        Without this, any mutation made inside the ``SAVE_DELAY`` window is lost
+        when the entry is unloaded or reloaded, because the reload builds a new
+        ``Store``/coordinator that re-reads the still-stale file. ``async_save``
+        also cancels the pending debounce, so this never double-writes.
+        """
+        if not self._pending_save:
+            return
+        self._pending_save = False
+        await self._store.async_save(self._data_to_dict())
 
     @callback
     def async_shutdown_listeners(self) -> None:
@@ -345,6 +389,7 @@ class CoffeeTrackerCoordinator(DataUpdateCoordinator[CoffeeStats]):
     def _async_persist(self) -> None:
         """Debounce a Store write and publish freshly computed statistics."""
         self._store.async_delay_save(self._data_to_dict, SAVE_DELAY)
+        self._pending_save = True
         self.async_set_updated_data(self._compute())
 
     def _sort_shots(self) -> None:
