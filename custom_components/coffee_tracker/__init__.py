@@ -178,8 +178,7 @@ async def _async_legacy_shots(hass: HomeAssistant) -> list[dict[str, Any]]:
         response = await hass.services.async_call(
             "todo",
             "get_items",
-            {},
-            target={"entity_id": LEGACY_TODO},
+            {"entity_id": LEGACY_TODO},
             blocking=True,
             return_response=True,
         )
