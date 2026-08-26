@@ -2,9 +2,11 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import timedelta
 
 import pytest
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.util import dt as dt_util
@@ -20,6 +22,8 @@ from custom_components.coffee_tracker.const import (
     EVENT_CUP_UNDONE,
     EVENT_MAINTENANCE_LOGGED,
     EVENT_SHOTS_IMPORTED,
+    STORAGE_KEY_FMT,
+    STORAGE_VERSION,
 )
 
 
@@ -677,3 +681,27 @@ async def test_store_payload_is_json_serialisable(
     assert isinstance(payload["maintenance"]["filter"]["last"], str)
     assert payload["maintenance"]["clean"]["last"] is None
     assert payload["total_cups"] == 1
+
+
+async def test_newer_storage_version_fails_loudly(
+    hass: HomeAssistant,
+    mock_config_entry: MockConfigEntry,
+    hass_storage: dict,
+    caplog,
+) -> None:
+    """A store written by a newer release must not be silently truncated."""
+    caplog.set_level(logging.ERROR)
+    key = STORAGE_KEY_FMT.format(entry_id=mock_config_entry.entry_id)
+    hass_storage[key] = {
+        "version": STORAGE_VERSION + 1,
+        "minor_version": 1,
+        "key": key,
+        "data": {"shots": [], "total_cups": 41},
+    }
+    mock_config_entry.add_to_hass(hass)
+
+    assert not await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert mock_config_entry.state is ConfigEntryState.SETUP_ERROR
+    assert "newer version of Coffee Tracker" in caplog.text
