@@ -738,7 +738,7 @@
     name: 'Coffee Tracker Card',
     description: 'GitHub-style activity calendar, weekday/hourly totals, and per-bean totals from the shot ledger',
     preview: false,
-    documentationURL: 'https://github.com/tinfranovic/coffee-tracker',
+    documentationURL: 'https://github.com/tfranovic/ha-coffee-tracker',
   });
 
   window.customStrategies = window.customStrategies || [];

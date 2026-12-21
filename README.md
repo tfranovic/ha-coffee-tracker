@@ -1,8 +1,8 @@
 # Coffee Tracker
 
-[![hassfest](https://github.com/tinfranovic/coffee-tracker/actions/workflows/hassfest.yaml/badge.svg)](https://github.com/tinfranovic/coffee-tracker/actions/workflows/hassfest.yaml)
-[![HACS](https://github.com/tinfranovic/coffee-tracker/actions/workflows/hacs.yaml/badge.svg)](https://github.com/tinfranovic/coffee-tracker/actions/workflows/hacs.yaml)
-[![Tests](https://github.com/tinfranovic/coffee-tracker/actions/workflows/test.yaml/badge.svg)](https://github.com/tinfranovic/coffee-tracker/actions/workflows/test.yaml)
+[![hassfest](https://github.com/tfranovic/ha-coffee-tracker/actions/workflows/hassfest.yaml/badge.svg)](https://github.com/tfranovic/ha-coffee-tracker/actions/workflows/hassfest.yaml)
+[![HACS](https://github.com/tfranovic/ha-coffee-tracker/actions/workflows/hacs.yaml/badge.svg)](https://github.com/tfranovic/ha-coffee-tracker/actions/workflows/hacs.yaml)
+[![Tests](https://github.com/tfranovic/ha-coffee-tracker/actions/workflows/test.yaml/badge.svg)](https://github.com/tfranovic/ha-coffee-tracker/actions/workflows/test.yaml)
 
 Track the cups your coffee machine pulls, in Home Assistant, without a pile of
 helpers.
@@ -13,13 +13,27 @@ with optional thresholds, five services (so an NFC tag can log a cup in one
 line), a bundled statistics card and a dashboard strategy that builds the whole
 dashboard for you.
 
-> Screenshots are pending for the 0.1.0 release; the calendar view is the hero
-> shot. See `docs/images/`.
+![The bundled card's calendar view: a year of cups as a GitHub-style heatmap](docs/images/card-calendar.png)
+
+## Screenshots
+
+The bundled `coffee-tracker-card` has four views. The dashboard strategy places
+all four on the generated dashboard, next to tiles for the counters, the bean
+selector and the maintenance buttons. The images below use generated demo data.
+
+| Weekday | Hourly |
+|---|---|
+| ![Cups by weekday](docs/images/card-weekday.png) | ![Cups by hour of day](docs/images/card-hourly.png) |
+
+| Beans | Calendar (dark theme) |
+|---|---|
+| ![Cups per bean type, from the shot ledger](docs/images/card-beans.png) | ![Calendar view in a dark theme](docs/images/card-calendar-dark.png) |
 
 ---
 
 ## Contents
 
+- [Screenshots](#screenshots)
 - [Install](#install)
 - [What you get](#what-you-get)
 - [Services](#services)
@@ -37,25 +51,50 @@ dashboard for you.
 
 ## Install
 
-**Minimum Home Assistant version: 2025.12.0.**
+**Requirements:** Home Assistant **2025.12.0** or newer. No Python packages, no
+YAML: the integration is set up entirely from the UI.
 
-### HACS (custom repository)
+### HACS (recommended)
 
-1. HACS → ⋮ → **Custom repositories**.
-2. Repository `https://github.com/tinfranovic/coffee-tracker`, category
-   **Integration**. Add.
-3. Find *Coffee Tracker* in HACS, **Download**, then restart Home Assistant.
-4. *Settings → Devices & services → Add integration → Coffee Tracker*, and give
-   the machine a name.
+1. Open **HACS** → ⋮ (top right) → **Custom repositories**.
+2. Add `https://github.com/tfranovic/ha-coffee-tracker` with the category
+   **Integration**.
+3. Search HACS for **Coffee Tracker**, open it and click **Download**. Pick the
+   latest release.
+4. **Restart Home Assistant** (*Settings → System → ⋮ → Restart*).
+5. *Settings → Devices & services → **Add integration** →* search for
+   **Coffee Tracker**, and give the machine a name (for example
+   `Coffee Machine`). If the old helper-based setup is still present, the flow
+   offers to import it: see
+   [Migrating from the bespoke helper setup](#migrating-from-the-bespoke-helper-setup).
+
+Updates show up in HACS like any other integration; download, then restart.
 
 ### Manual
 
-Copy `custom_components/coffee_tracker/` into your Home Assistant `config/`
-directory (so you end up with `config/custom_components/coffee_tracker/`),
-restart, then add the integration as above.
+1. Download the source of the [latest release](https://github.com/tfranovic/ha-coffee-tracker/releases/latest).
+2. Copy `custom_components/coffee_tracker/` into your Home Assistant `config/`
+   directory, so that you end up with
+   `config/custom_components/coffee_tracker/manifest.json`. The File editor or
+   Samba apps, or `scp` through the Terminal & SSH app, all work.
+3. Restart Home Assistant, then add the integration as in step 5 above.
 
-The bundled frontend module is served and registered automatically — you do not
-need to add a Lovelace resource by hand.
+### After installing
+
+- The bundled frontend module (card, card editor and dashboard strategy) is
+  served and registered automatically. You do not need to add a Lovelace
+  resource by hand.
+- Add a ready-made dashboard: *Settings → Dashboards → Add dashboard →*
+  **Coffee Tracker** (see [Dashboard strategy](#dashboard-strategy)).
+- Point your NFC tag, button or shortcut at `coffee_tracker.log_cup` (see
+  [NFC shortcut](#nfc-shortcut)).
+
+### Uninstall
+
+*Settings → Devices & services → Coffee Tracker → ⋮ → Delete*, then remove the
+repository in HACS (or delete `config/custom_components/coffee_tracker/`) and
+restart. See also the Lovelace-resource note under
+[Known divergences](#known-divergences).
 
 ---
 
@@ -361,6 +400,14 @@ works if step 5 was done first.
    Assistant.
 2. **Add the config entry**: *Settings → Devices & services → Add integration →
    Coffee Tracker*. Give the machine a name (for example `Coffee Machine`).
+   > **Check the bean list before importing.** Options added to
+   > `input_select.coffee_current_beans` with `input_select.set_options` (which
+   > is what the old *Add Bean Type* script did) only last until the next
+   > restart: they are never written to the helper's stored settings. Open
+   > *Settings → Devices & services → Helpers → Coffee Current Beans* and make
+   > sure every bean is listed there before you import. Bean names that appear
+   > in the shot ledger are added back automatically either way.
+
 3. **Accept the import step.** Because the bespoke entities still exist, the
    flow offers *Import the existing data*. Leave it enabled. The import runs
    exactly once, right after the entry is set up, and reads:

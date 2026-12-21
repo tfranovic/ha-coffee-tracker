@@ -43,5 +43,5 @@ First release.
 - Local-midnight and days-since-anniversary listeners so period and days-since
   values roll over without polling.
 
-[Unreleased]: https://github.com/tinfranovic/coffee-tracker/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/tinfranovic/coffee-tracker/releases/tag/v0.1.0
+[Unreleased]: https://github.com/tfranovic/ha-coffee-tracker/compare/v0.1...HEAD
+[0.1.0]: https://github.com/tfranovic/ha-coffee-tracker/releases/tag/v0.1

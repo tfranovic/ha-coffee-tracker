@@ -15,15 +15,17 @@ jobs:
           TAG: ${{ github.event.release.tag_name }}
         run: |
           set -euo pipefail
-          version="${TAG#v}"
+          # Compare versions with trailing ".0" parts dropped, so tag v0.1 matches 0.1.0.
+          norm() { local v="$1"; while [[ "$v" == *.0 ]]; do v="${v%.0}"; done; printf '%s' "$v"; }
+          version="$(norm "${TAG#v}")"
           manifest_version="$(python -c "import json;print(json.load(open('custom_components/coffee_tracker/manifest.json'))['version'])")"
           js_version="$(sed -n 's/^[[:space:]]*const VERSION = "\(.*\)";$/\1/p' custom_components/coffee_tracker/frontend/coffee-tracker-frontend.js | head -n 1)"
           echo "tag=${version} manifest=${manifest_version} js=${js_version}"
-          if [ "${manifest_version}" != "${version}" ]; then
+          if [ "$(norm "${manifest_version}")" != "${version}" ]; then
             echo "::error::manifest.json version ${manifest_version} does not match tag ${version}"
             exit 1
           fi
-          if [ "${js_version}" != "${version}" ]; then
+          if [ "$(norm "${js_version}")" != "${version}" ]; then
             echo "::error::frontend VERSION ${js_version} does not match tag ${version}"
             exit 1
           fi
