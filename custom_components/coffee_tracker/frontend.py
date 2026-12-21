@@ -104,11 +104,12 @@ async def _async_register_lovelace_resource(
 
     lovelace_data = hass.data.get(LOVELACE_DATA)
     resources = getattr(lovelace_data, "resources", None)
-    if (
-        lovelace_data is None
-        or getattr(lovelace_data, "mode", None) != _STORAGE_MODE
-        or resources is None
-    ):
+    # Home Assistant names the field ``resource_mode``; ``mode`` is the
+    # pre-2025 spelling, kept as a fallback.
+    resource_mode = getattr(
+        lovelace_data, "resource_mode", getattr(lovelace_data, "mode", None)
+    )
+    if lovelace_data is None or resource_mode != _STORAGE_MODE or resources is None:
         _LOGGER.debug(
             "Lovelace is not in storage mode; falling back to add_extra_js_url"
         )

@@ -64,12 +64,51 @@ class FakeResources:
 
 
 class FakeLovelaceData:
-    """A minimal stand-in for LovelaceData."""
+    """A minimal stand-in for LovelaceData, with Home Assistant's field names."""
 
     def __init__(self, mode: str = "storage") -> None:
         """Create fake Lovelace data in the given mode."""
+        self.resource_mode = mode
+        self.resources = FakeResources()
+
+
+class LegacyFakeLovelaceData:
+    """LovelaceData as older Home Assistant releases spelled it (``mode``)."""
+
+    def __init__(self, mode: str = "storage") -> None:
+        """Create legacy fake Lovelace data in the given mode."""
         self.mode = mode
         self.resources = FakeResources()
+
+
+def test_fake_matches_the_real_lovelace_data_fields() -> None:
+    """Guard the fake against drifting from Home Assistant's dataclass again."""
+    import dataclasses
+
+    from homeassistant.components.lovelace import LovelaceData
+
+    fields = {field.name for field in dataclasses.fields(LovelaceData)}
+    assert "resource_mode" in fields
+    assert "resources" in fields
+
+
+async def test_lovelace_resource_registered_with_legacy_mode_field(
+    hass: HomeAssistant,
+) -> None:
+    """The pre-``resource_mode`` spelling still takes the Lovelace-resource path."""
+    from homeassistant.components.lovelace.const import LOVELACE_DATA
+
+    fake = LegacyFakeLovelaceData()
+    hass.data[LOVELACE_DATA] = fake
+    _reset_guard(hass)
+
+    with patch(
+        "custom_components.coffee_tracker.frontend._async_register_static_path",
+        new_callable=AsyncMock,
+    ):
+        await async_register_frontend(hass, "0.1.0")
+
+    assert [item["url"] for item in fake.resources.items] == [f"{FRONTEND_URL}?v=0.1.0"]
 
 
 def _install_fake_lovelace(hass: HomeAssistant, mode: str = "storage") -> FakeResources:
