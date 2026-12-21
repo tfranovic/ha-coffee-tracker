@@ -272,10 +272,10 @@
       "message": "{count} Coffee Tracker config entries are loaded; specify config_entry_id or device_id."
     },
     "unknown_maintenance_type": {
-      "message": "Unknown maintenance type '{maintenance_type}'. Expected filter, clean or descale."
+      "message": "Unknown maintenance type: {maintenance_type}. Expected filter, clean or descale."
     },
     "invalid_bean_name": {
-      "message": "'{name}' is not a valid bean name."
+      "message": "Not a valid bean name: {name}."
     },
     "unknown_shot": {
       "message": "No shot with ID {uid} exists in the ledger."

@@ -3,3 +3,6 @@ pytest-homeassistant-custom-component==0.13.357
 # not pulled transitively by PHACC. Pinned to match the version pinned by
 # homeassistant==2026.8.3's frontend/manifest.json requirements.
 home-assistant-frontend==20260729.7
+# Pinned to the version HA 2026.8.3's test fixtures patch (habluetooth.util.recover_adapter);
+# newer releases removed it and break PHACC's bluetooth fixture.
+habluetooth==6.26.7
