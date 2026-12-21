@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import json
 import logging
+from pathlib import Path
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
@@ -188,7 +190,12 @@ async def test_device_registry_entry(
     assert device.name == "Coffee Machine"
     assert device.manufacturer == "Coffee Tracker"
     assert device.model == "Coffee Machine"
-    assert device.sw_version == "0.1.0"
+    manifest = json.loads(
+        (
+            Path(__file__).parents[1] / "custom_components/coffee_tracker/manifest.json"
+        ).read_text()
+    )
+    assert device.sw_version == manifest["version"]
 
 
 async def test_static_path_registered_once_across_entries(

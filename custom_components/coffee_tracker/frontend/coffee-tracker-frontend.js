@@ -9,7 +9,7 @@
  * Hand-written plain ES2020: no build step, no imports, no dependencies.
  */
 (() => {
-  const VERSION = "0.1.0";
+  const VERSION = "0.1.1";
 
   if (customElements.get('coffee-tracker-card')) return;
 

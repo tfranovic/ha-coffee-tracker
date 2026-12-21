@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-21
+
+### Fixed
+
+- The bundled card and dashboard strategy are now added to the dashboard
+  resources in storage mode. The check read `mode` instead of Home Assistant's
+  `resource_mode`, so it always fell back to `add_extra_js_url`.
+
 ## [0.1.0] - 2026-08-26
 
 First release.
@@ -43,5 +51,6 @@ First release.
 - Local-midnight and days-since-anniversary listeners so period and days-since
   values roll over without polling.
 
-[Unreleased]: https://github.com/tfranovic/ha-coffee-tracker/compare/v0.1...HEAD
+[Unreleased]: https://github.com/tfranovic/ha-coffee-tracker/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/tfranovic/ha-coffee-tracker/compare/v0.1...v0.1.1
 [0.1.0]: https://github.com/tfranovic/ha-coffee-tracker/releases/tag/v0.1
