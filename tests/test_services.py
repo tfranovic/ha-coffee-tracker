@@ -7,10 +7,14 @@ import voluptuous as vol
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import device_registry as dr
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
+    async_capture_events,
+)
 
 from custom_components.coffee_tracker.const import (
     DOMAIN,
+    EVENT_CUP_LOGGED,
     SERVICE_ADD_BEAN_TYPE,
     SERVICE_IMPORT_SHOTS,
     SERVICE_LOG_CUP,
@@ -220,3 +224,37 @@ async def test_import_shots_service_without_response(
     )
 
     assert init_integration.runtime_data.data.total_cups == 1
+
+
+async def test_log_cup_keeps_the_local_time_of_the_given_zone(
+    hass: HomeAssistant, init_integration: MockConfigEntry, freezer
+) -> None:
+    """A cup pulled at 11:00 in Zagreb is stored and reloaded as 11:00+01:00."""
+    await hass.config.async_set_time_zone("America/New_York")
+    freezer.move_to("2026-12-26T10:00:00+00:00")
+    events = async_capture_events(hass, EVENT_CUP_LOGGED)
+
+    await hass.services.async_call(
+        DOMAIN, SERVICE_LOG_CUP, {"time_zone": "Europe/Zagreb"}, blocking=True
+    )
+    await hass.services.async_call(DOMAIN, SERVICE_LOG_CUP, {}, blocking=True)
+    await hass.async_block_till_done()
+
+    expected = {"2026-12-26T11:00:00+01:00", "2026-12-26T05:00:00-05:00"}
+    assert {event.data["when"] for event in events} == expected
+
+    assert await hass.config_entries.async_reload(init_integration.entry_id)
+    await hass.async_block_till_done()
+    shots = init_integration.runtime_data.data.shots
+    assert {shot.when.isoformat() for shot in shots} == expected
+
+
+async def test_log_cup_rejects_an_unknown_time_zone(
+    hass: HomeAssistant, init_integration: MockConfigEntry
+) -> None:
+    """A misspelt zone is an error rather than a silently misplaced cup."""
+    with pytest.raises(vol.Invalid):
+        await hass.services.async_call(
+            DOMAIN, SERVICE_LOG_CUP, {"time_zone": "Europe/Nowhere"}, blocking=True
+        )
+    assert init_integration.runtime_data.data.total_cups == 0

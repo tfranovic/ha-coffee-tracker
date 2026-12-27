@@ -1,21 +1,23 @@
 /**
  * Coffee Tracker frontend module.
  *
- * Ships three custom elements:
+ * Ships four custom elements:
  *   - <coffee-tracker-card>            four statistics views for the ledger
  *   - <coffee-tracker-card-editor>     the visual editor for the card
+ *   - <coffee-tracker-log-card>        a Log Cup tile that sends the browser's time zone
  *   - ll-strategy-dashboard-coffee-tracker  the generated dashboard
  *
  * Hand-written plain ES2020: no build step, no imports, no dependencies.
  */
 (() => {
-  const VERSION = "0.1.1";
+  const VERSION = "0.2.0";
 
   if (customElements.get('coffee-tracker-card')) return;
 
   const GREENS = ['#9be9a8', '#40c463', '#30a14e', '#216e39'];
   const EMPTY = 'rgba(128,128,128,0.16)';
   const PALETTE = ['#a9714b', '#6f4e37', '#c89f6d', '#8d6e63', '#4e342e', '#b08968'];
+  const HOUR = 3600000;
   const DAY = 86400000;
   const REFRESH_MS = 5 * 60 * 1000;
   const VIEWS = ['calendar', 'weekday', 'hourly', 'beans'];
@@ -67,8 +69,9 @@
     set hass(hass) {
       this._hass = hass;
       if (!this._config) return;
-      if (this._view === 'beans') {
-        const st = hass.states[this._config.entity];
+      const ledger = this._ledgerId();
+      if (ledger) {
+        const st = hass.states[ledger];
         const s = st ? st.state : null;
         if (this._todoState !== undefined && s !== this._todoState) this._fetchedAt = 0;
         this._todoState = s;
@@ -80,6 +83,73 @@
 
     _ts(v) { return typeof v === 'number' ? v : Date.parse(v); }
 
+    /** The shot ledger: the entity itself for beans, else its device's to-do list. */
+    _ledgerId() {
+      if (this._view === 'beans') return this._config.entity;
+      const entities = (this._hass && this._hass.entities) || {};
+      const own = entities[this._config.entity];
+      if (!own || !own.device_id) return null;
+      const hit = Object.values(entities).find((e) =>
+        e.device_id === own.device_id &&
+        e.platform === 'coffee_tracker' &&
+        String(e.entity_id).indexOf('todo.') === 0);
+      return hit ? hit.entity_id : null;
+    }
+
+    async _ledgerItems(entityId) {
+      const resp = await this._hass.callWS({
+        type: 'call_service',
+        domain: 'todo',
+        service: 'get_items',
+        target: { entity_id: entityId },
+        return_response: true,
+      });
+      const r = resp && resp.response;
+      return (r && r[entityId] && r[entityId].items) || [];
+    }
+
+    _dayKey(y, m, d) { return y * 10000 + m * 100 + d; }
+
+    /** Dates in the calendar grid are plain local dates; months are 1-based here. */
+    _dateKey(d) { return this._dayKey(d.getFullYear(), d.getMonth() + 1, d.getDate()); }
+
+    _point(y, m, d, hour, cups) {
+      return {
+        day: this._dayKey(y, m, d),
+        weekday: (new Date(Date.UTC(y, m - 1, d)).getUTCDay() + 6) % 7,
+        hour: hour,
+        cups: cups,
+      };
+    }
+
+    /**
+     * A shot, at the clock time where it was logged. The timestamp carries that
+     * place's UTC offset, so its written date and hour are used as they stand:
+     * going through Date would convert them to the viewer's time zone.
+     */
+    _shotPoint(due) {
+      const m = /^(\d{4})-(\d\d)-(\d\d)[T ](\d\d):/.exec(String(due || ''));
+      return m ? this._point(+m[1], +m[2], +m[3], +m[4], 1) : null;
+    }
+
+    /** Statistics rows carry no place, so they are read in the server's zone. */
+    _statPoints(rows) {
+      const tz = this._hass.config && this._hass.config.time_zone;
+      const fmt = new Intl.DateTimeFormat('en-US', {
+        timeZone: tz || undefined, hourCycle: 'h23',
+        year: 'numeric', month: 'numeric', day: 'numeric', hour: 'numeric',
+      });
+      const out = [];
+      for (const r of rows) {
+        const cups = Math.max(0, r.change || 0);
+        if (!cups) continue;
+        const p = {};
+        for (const part of fmt.formatToParts(new Date(this._ts(r.start)))) p[part.type] = +part.value;
+        out.push(this._point(p.year, p.month, p.day, p.hour, cups));
+      }
+      return out;
+    }
+
     _esc(s) {
       return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
     }
@@ -89,7 +159,7 @@
     }
 
     _wdNames(style) {
-      const f = new Intl.DateTimeFormat(this._lang(), { weekday: style || 'short' });
+      const f = new Intl.DateTimeFormat(this._lang(), { weekday: style || 'short', timeZone: 'UTC' });
       const names = [];
       for (let i = 0; i < 7; i++) names.push(f.format(new Date(Date.UTC(2024, 0, 1 + i, 12))));
       return names;
@@ -110,15 +180,7 @@
       this._fetchedAt = Date.now();
       if (this._view === 'beans') {
         try {
-          const resp = await this._hass.callWS({
-            type: 'call_service',
-            domain: 'todo',
-            service: 'get_items',
-            target: { entity_id: this._config.entity },
-            return_response: true,
-          });
-          const r = resp && resp.response;
-          this._rows = (r && r[this._config.entity] && r[this._config.entity].items) || [];
+          this._rows = await this._ledgerItems(this._config.entity);
           this._renderBeans();
         } catch (e) {
           this._shell('<div class="msg">Shot ledger unavailable (' + this._config.entity + '): ' + (e && e.message ? e.message : e) + '</div>');
@@ -135,14 +197,28 @@
         start.setDate(start.getDate() - (this._config.days || 365));
       }
       try {
-        const resp = await this._hass.callWS({
-          type: 'recorder/statistics_during_period',
-          start_time: start.toISOString(),
-          statistic_ids: [this._config.entity],
-          period: this._view === 'hourly' ? 'hour' : 'day',
-          types: ['change'],
-        });
-        this._rows = (resp && resp[this._config.entity]) || [];
+        const ledger = this._ledgerId();
+        const dues = ledger
+          ? (await this._ledgerItems(ledger)).map((it) => it && it.due).filter((due) => this._shotPoint(due))
+          : [];
+        let points = dues.map((due) => this._shotPoint(due));
+        // Statistics fill in only the history from before the ledger's first shot.
+        const first = dues.reduce((min, due) => Math.min(min, Date.parse(due)), Infinity);
+        const end = first === Infinity ? null : Math.floor(first / HOUR) * HOUR;
+        if (end === null || end > start.getTime()) {
+          const query = {
+            type: 'recorder/statistics_during_period',
+            start_time: start.toISOString(),
+            statistic_ids: [this._config.entity],
+            period: 'hour',
+            types: ['change'],
+          };
+          if (end !== null) query.end_time = new Date(end).toISOString();
+          const resp = await this._hass.callWS(query);
+          points = points.concat(this._statPoints((resp && resp[this._config.entity]) || []));
+        }
+        const from = this._dateKey(start);
+        this._points = points.filter((pt) => pt.day >= from);
         this._start = start;
         this._render();
       } catch (e) {
@@ -231,11 +307,9 @@
     _renderCalendar() {
       const map = new Map();
       let max = 0;
-      for (const r of this._rows) {
-        const d = new Date(this._ts(r.start));
-        const k = d.getFullYear() * 10000 + d.getMonth() * 100 + d.getDate();
-        const v = (map.get(k) || 0) + Math.max(0, r.change || 0);
-        map.set(k, v);
+      for (const pt of this._points) {
+        const v = (map.get(pt.day) || 0) + pt.cups;
+        map.set(pt.day, v);
         if (v > max) max = v;
       }
       const cell = 11, step = 14, left = 36, top = 20;
@@ -258,8 +332,7 @@
           months += '<text x="' + x + '" y="12" font-size="10">' + monFmt.format(d) + '</text>';
           prevMonth = d.getMonth();
         }
-        const k = d.getFullYear() * 10000 + d.getMonth() * 100 + d.getDate();
-        const v = map.get(k) || 0;
+        const v = map.get(this._dateKey(d)) || 0;
         let fill = EMPTY;
         if (v > 0 && max > 0) {
           const q = v / max;
@@ -300,19 +373,13 @@
 
     _renderWeekday() {
       const totals = [0, 0, 0, 0, 0, 0, 0];
-      for (const r of this._rows) {
-        const d = new Date(this._ts(r.start));
-        totals[(d.getDay() + 6) % 7] += Math.max(0, r.change || 0);
-      }
+      for (const pt of this._points) totals[pt.weekday] += pt.cups;
       this._shell(this._bars(this._wdNames('short'), totals, this._config.color || '#a9714b'));
     }
 
     _renderHourly() {
       const totals = new Array(24).fill(0);
-      for (const r of this._rows) {
-        const d = new Date(this._ts(r.start));
-        totals[d.getHours()] += Math.max(0, r.change || 0);
-      }
+      for (const pt of this._points) totals[pt.hour] += pt.cups;
       const nShown = this._endHour - this._startHour + 1;
       const compact = nShown > 12;
       const labels = [], values = [];
@@ -345,6 +412,88 @@
         out += '<text x="' + cx.toFixed(1) + '" y="' + (H - 4) + '" font-size="' + (n > 10 ? 10 : 12) + '" text-anchor="middle">' + labels[i] + '</text>';
       }
       return '<div class="wrap"><svg viewBox="0 0 ' + W + ' ' + H + '" width="100%">' + out + '</svg></div>';
+    }
+  }
+
+  /* -------------------------------------------------------------- log card */
+
+  /**
+   * Home Assistant's own tile for the Log Cup button, except that tapping it calls
+   * coffee_tracker.log_cup with this browser's time zone. A plain button press
+   * cannot say where it came from.
+   */
+  class CoffeeTrackerLogCard extends HTMLElement {
+    static getStubConfig(hass) {
+      const hit = Object.values((hass && hass.entities) || {}).find((e) =>
+        e.platform === 'coffee_tracker' && /^button\..*log_cup$/.test(e.entity_id));
+      return { entity: hit ? hit.entity_id : 'button.coffee_machine_log_cup' };
+    }
+
+    setConfig(config) {
+      if (!config.entity) throw new Error('Please define the Log Cup button entity');
+      this._config = config;
+      this._applied = null;
+      this.style.display = 'block';
+      this.style.height = '100%';
+      this._update();
+    }
+
+    set hass(hass) {
+      this._hass = hass;
+      this._update();
+    }
+
+    connectedCallback() {
+      // A phone that has travelled resumes the same page in a new time zone.
+      this._visHandler = () => { if (!document.hidden) this._update(); };
+      document.addEventListener('visibilitychange', this._visHandler);
+    }
+
+    disconnectedCallback() {
+      document.removeEventListener('visibilitychange', this._visHandler);
+    }
+
+    getCardSize() { return 1; }
+
+    getGridOptions() { return { columns: 6, rows: 1, min_columns: 3 }; }
+
+    _tileConfig(timeZone, deviceId) {
+      const data = {};
+      if (timeZone) data.time_zone = timeZone;
+      if (deviceId) data.device_id = deviceId;
+      const log = { action: 'perform-action', perform_action: 'coffee_tracker.log_cup', data: data };
+      // The icon has its own action, which would otherwise press the plain button.
+      return Object.assign({ color: 'brown' }, this._config, {
+        type: 'tile', tap_action: log, icon_tap_action: log,
+      });
+    }
+
+    _update() {
+      if (!this._config || !this._hass) return;
+      if (!this._helpers) {
+        if (!this._loading) {
+          this._loading = window.loadCardHelpers().then((helpers) => {
+            this._helpers = helpers;
+            this._update();
+          });
+        }
+        return;
+      }
+      const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      const entry = (this._hass.entities || {})[this._config.entity];
+      const deviceId = entry && entry.device_id;
+      const wanted = timeZone + '|' + deviceId;
+      if (this._applied !== wanted) {
+        this._applied = wanted;
+        const config = this._tileConfig(timeZone, deviceId);
+        if (this._tile) {
+          this._tile.setConfig(config);
+        } else {
+          this._tile = this._helpers.createCardElement(config);
+          this.replaceChildren(this._tile);
+        }
+      }
+      this._tile.hass = this._hass;
     }
   }
 
@@ -572,11 +721,12 @@
           tile(ids.cups_this_week, 'This Week', { color: 'brown', grid_options: { columns: 6 } }),
           tile(ids.cups_this_month, 'This Month', { color: 'brown', grid_options: { columns: 6 } }),
           tile(ids.cups_total, 'All Time', { color: 'brown', grid_options: { columns: 6 } }),
-          tile(ids.log_cup, 'Log Cup', {
-            color: 'brown',
-            tap_action: { action: 'toggle' },
+          {
+            type: 'custom:coffee-tracker-log-card',
+            entity: ids.log_cup,
+            name: 'Log Cup',
             grid_options: { columns: 6 },
-          }),
+          },
           tile(ids.undo_cup, 'Undo Cup', {
             color: 'grey',
             tap_action: { action: 'toggle' },
@@ -727,6 +877,7 @@
 
   customElements.define('coffee-tracker-card', CoffeeTrackerCard);
   customElements.define('coffee-tracker-card-editor', CoffeeTrackerCardEditor);
+  customElements.define('coffee-tracker-log-card', CoffeeTrackerLogCard);
   customElements.define(
     'll-strategy-dashboard-coffee-tracker',
     CoffeeTrackerDashboardStrategy
@@ -737,6 +888,14 @@
     type: 'coffee-tracker-card',
     name: 'Coffee Tracker Card',
     description: 'GitHub-style activity calendar, weekday/hourly totals, and per-bean totals from the shot ledger',
+    preview: false,
+    documentationURL: 'https://github.com/tfranovic/ha-coffee-tracker',
+  });
+
+  window.customCards.push({
+    type: 'coffee-tracker-log-card',
+    name: 'Coffee Tracker Log Cup',
+    description: 'Logs a cup at the local time of the device you tap it on',
     preview: false,
     documentationURL: 'https://github.com/tfranovic/ha-coffee-tracker',
   });

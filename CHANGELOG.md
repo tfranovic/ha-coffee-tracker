@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-27
+
+### Added
+
+- `coffee_tracker.log_cup` takes an optional `time_zone`, so a cup logged abroad
+  keeps the local time it was pulled at.
+- `custom:coffee-tracker-log-card`, a Log Cup tile that sends the time zone of
+  the device it is tapped on. The generated dashboard uses it.
+
+### Changed
+
+- The calendar, weekday and hourly views count each shot at the local time where
+  it was logged. They read the shot ledger, so they are live, and use long-term
+  statistics only for history from before the ledger's first shot.
+
+### Fixed
+
+- Those views no longer shift cups to another hour or day when the browser and
+  Home Assistant are in different time zones.
+- Weekday labels are no longer a day off in browsers far ahead of UTC.
+- Editing a shot in the to-do list keeps the UTC offset it was logged with.
+
 ## [0.1.1] - 2026-12-21
 
 ### Fixed
@@ -51,6 +73,7 @@ First release.
 - Local-midnight and days-since-anniversary listeners so period and days-since
   values roll over without polling.
 
-[Unreleased]: https://github.com/tfranovic/ha-coffee-tracker/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/tfranovic/ha-coffee-tracker/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/tfranovic/ha-coffee-tracker/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/tfranovic/ha-coffee-tracker/compare/v0.1...v0.1.1
 [0.1.0]: https://github.com/tfranovic/ha-coffee-tracker/releases/tag/v0.1

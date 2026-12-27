@@ -15,6 +15,10 @@ log_cup:
       example: Redhawk City Drug
       selector:
         text:
+    time_zone:
+      example: Europe/Zagreb
+      selector:
+        text:
 
 undo_cup:
   fields:

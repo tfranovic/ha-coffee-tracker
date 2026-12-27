@@ -129,6 +129,20 @@ def _localise(value: datetime) -> datetime:
     return value
 
 
+def _keep_zone(value: datetime, previous: datetime) -> datetime:
+    """Express a corrected timestamp at the UTC offset of the shot it replaces.
+
+    A shot's offset records the local time where it was logged, which the charts
+    bucket by. An edit arrives in the editor's zone, so it must not relocate the
+    shot. Shots logged in Home Assistant's own zone use that zone's rules, so a
+    correction across a DST change gets the right offset.
+    """
+    value = _localise(value)
+    if previous.utcoffset() == dt_util.as_local(previous).utcoffset():
+        return dt_util.as_local(value)
+    return value.astimezone(previous.tzinfo)
+
+
 def _parse_when(value: Any) -> datetime | None:
     """Parse a stored/imported timestamp into an aware datetime, or ``None``."""
     if isinstance(value, datetime):
@@ -549,8 +563,16 @@ class CoffeeTrackerCoordinator(DataUpdateCoordinator[CoffeeStats]):
     # Mutations
     # ------------------------------------------------------------------
 
-    async def async_log_cup(self, beans: str | None = None) -> ShotStat:
-        """Append a shot, increment the total and fire ``cup_logged``."""
+    async def async_log_cup(
+        self, beans: str | None = None, *, time_zone: str | None = None
+    ) -> ShotStat:
+        """Append a shot, increment the total and fire ``cup_logged``.
+
+        ``time_zone`` is where the cup is logged. It only decides the UTC offset
+        ``when`` is stored with, never the instant.
+        """
+        # ``None`` (unset or unknown zone) makes ``now`` use the local zone.
+        tzinfo = await dt_util.async_get_time_zone(time_zone) if time_zone else None
         explicit = beans is not None and beans.strip() != ""
         name = (
             beans or self._data[KEY_CURRENT_BEANS] or DEFAULT_BEANS
@@ -560,7 +582,7 @@ class CoffeeTrackerCoordinator(DataUpdateCoordinator[CoffeeStats]):
             # current selection.
             self._data[KEY_BEANS_OPTIONS].append(name)
 
-        shot = {KEY_UID: uuid4().hex, KEY_WHEN: dt_util.now(), KEY_BEANS: name}
+        shot = {KEY_UID: uuid4().hex, KEY_WHEN: dt_util.now(tzinfo), KEY_BEANS: name}
         self._data[KEY_SHOTS].append(shot)
         self._sort_shots()
         self._data[KEY_TOTAL_CUPS] = max(0, int(self._data[KEY_TOTAL_CUPS])) + 1
@@ -777,7 +799,7 @@ class CoffeeTrackerCoordinator(DataUpdateCoordinator[CoffeeStats]):
             # A retag is per shot: it does not widen ``beans_options``.
             shot[KEY_BEANS] = trimmed
         if when is not None:
-            shot[KEY_WHEN] = _localise(when)
+            shot[KEY_WHEN] = _keep_zone(when, shot[KEY_WHEN])
         self._sort_shots()
         self._async_persist()
 

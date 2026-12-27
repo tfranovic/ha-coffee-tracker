@@ -34,6 +34,7 @@ from .const import (
     ATTR_SET_TOTAL,
     ATTR_SHOTS,
     ATTR_SKIPPED,
+    ATTR_TIME_ZONE,
     ATTR_TOTAL_CUPS,
     ATTR_WHEN,
     DOMAIN,
@@ -67,7 +68,12 @@ SHOTS_SCHEMA = vol.All(
     ],
 )
 
-LOG_CUP_SCHEMA = BASE_SCHEMA.extend({vol.Optional(ATTR_BEANS): cv.string})
+LOG_CUP_SCHEMA = BASE_SCHEMA.extend(
+    {
+        vol.Optional(ATTR_BEANS): cv.string,
+        vol.Optional(ATTR_TIME_ZONE): cv.time_zone,
+    }
+)
 UNDO_CUP_SCHEMA = BASE_SCHEMA.extend({})
 LOG_MAINTENANCE_SCHEMA = BASE_SCHEMA.extend(
     {vol.Required(ATTR_MAINTENANCE_TYPE): vol.In(list(MAINTENANCE_TYPES))}
@@ -139,7 +145,9 @@ async def _async_resolve(
 async def _async_log_cup(call: ServiceCall) -> ServiceResponse:
     """Handle ``coffee_tracker.log_cup``."""
     coordinator = await _async_resolve(call.hass, call)
-    await coordinator.async_log_cup(call.data.get(ATTR_BEANS))
+    await coordinator.async_log_cup(
+        call.data.get(ATTR_BEANS), time_zone=call.data.get(ATTR_TIME_ZONE)
+    )
     return None
 
 

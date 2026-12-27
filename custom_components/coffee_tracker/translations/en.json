@@ -182,6 +182,10 @@
         "beans": {
           "name": "Beans",
           "description": "Bean type for this cup. Defaults to the currently selected beans. An unknown name is added to the list but does not change the selection."
+        },
+        "time_zone": {
+          "name": "Time zone",
+          "description": "IANA time zone the cup is logged in, for example Europe/Zagreb. The charts count the cup at the local time there. Defaults to the Home Assistant time zone."
         }
       }
     },

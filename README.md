@@ -148,7 +148,12 @@ Appends a shot and increments the totals.
 action: coffee_tracker.log_cup
 data:
   beans: Redhawk City Drug   # optional; defaults to the current selection
+  time_zone: Europe/Zagreb   # optional; defaults to Home Assistant's time zone
 ```
+
+`time_zone` is where you are logging the cup. The charts count every cup at the
+local time where it was logged, so 11:00 in Zagreb lands in the 11 am bar even
+when Home Assistant runs on New York time.
 
 An unknown `beans` value is added to the bean list but does **not** change the
 current selection — it is a per-cup override.
@@ -291,7 +296,8 @@ automation:
 ```
 
 The same one-liner works from an iOS Shortcut, a Zigbee button, or anything else
-that can call a service.
+that can call a service. These log in Home Assistant's own time zone unless they
+pass `time_zone`.
 
 ---
 
@@ -361,9 +367,24 @@ months: 12
 | `end_hour` | integer 0–23 | `23` | `hourly` | Last hour shown. |
 | `color` | string | `#a9714b` | `weekday`, `hourly` | Bar colour. |
 
-The `calendar`, `weekday` and `hourly` views read long-term statistics
-(`recorder/statistics_during_period`, type `change`) from the total sensor. The
-`beans` view reads the shot ledger through `todo.get_items`, so it is live.
+Every view reads the shot ledger through `todo.get_items`, so it is live. The
+`calendar`, `weekday` and `hourly` views find the ledger on the same device as
+the total sensor, and count each shot at the local time where it was logged. For
+history from before the ledger's first shot they use the sensor's long-term
+statistics, in Home Assistant's time zone.
+
+### The Log Cup card
+
+`custom:coffee-tracker-log-card` is a tile that calls `coffee_tracker.log_cup`
+with the time zone of the device you tap it on. The generated dashboard already
+uses it. On a hand-built dashboard, use it in place of a plain tile for the *Log
+cup* button, because a button press cannot carry a time zone:
+
+```yaml
+type: custom:coffee-tracker-log-card
+entity: button.coffee_machine_log_cup
+name: Log Cup
+```
 
 ---
 
@@ -476,11 +497,13 @@ These are deliberate design decisions, not bugs.
   shot log: a row created that way would have no matching increment and the two
   numbers would drift apart forever. Log cups with `coffee_tracker.log_cup`, the
   *Log cup* button, or `coffee_tracker.import_shots`.
-- **The calendar, weekday and hourly views can lag live state by up to about an
-  hour.** They read Home Assistant's long-term statistics, which are compiled
-  roughly five minutes past each hour, so a cup pulled at 10:10 shows up in
-  those charts after about 11:05. The tiles and the shot list are live; only the
-  statistics-based charts lag.
+- **The Trends graphs and the period sensors use Home Assistant's time zone.**
+  Only the calendar, weekday and hourly views count a cup at the local time where
+  it was logged, so a late-night cup abroad can fall on a different day in each.
+  The Trends graphs also lag by up to about an hour, because long-term statistics
+  are compiled roughly five minutes past each hour.
+- **The calendar, weekday and hourly views count ledger rows.** Deleting a shot
+  removes it from them, although the cup total is unchanged.
 - **Uninstalling does not remove the Lovelace resource.** Home Assistant cannot
   unregister a static path, and removing the resource row while another config
   entry still needs it would break that dashboard. If you uninstall Coffee
@@ -509,9 +532,9 @@ The frontend module did not get registered. In order:
 
 **The charts are empty or behind**
 
-The calendar, weekday and hourly views need long-term statistics, which are
-compiled about five minutes past each hour. A brand-new install has nothing to
-show until the first compilation. The *Beans* view and every tile are live.
+The Trends graphs need long-term statistics, which are compiled about five
+minutes past each hour. A brand-new install has nothing to show there until the
+first compilation. The other charts and every tile are live.
 
 **A period sensor did not roll over**
 

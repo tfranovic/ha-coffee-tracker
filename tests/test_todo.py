@@ -191,3 +191,50 @@ async def test_update_unknown_uid_is_rejected_by_the_entity(
         await entity.async_update_todo_item(
             TodoItem(uid="stale", summary="Old", due=dt_util.now())
         )
+
+
+@pytest.mark.parametrize(
+    ("logged", "edited", "expected"),
+    [
+        # Logged abroad: the edit keeps the place, whatever zone it arrives in.
+        (
+            "2026-12-26T11:00:00+01:00",
+            "2026-12-26T06:30:00-05:00",
+            "2026-12-26T12:30:00+01:00",
+        ),
+        # Logged at home: a correction across a DST change follows the zone.
+        (
+            "2026-11-02T08:00:00-05:00",
+            "2026-10-30T12:00:00+00:00",
+            "2026-10-30T08:00:00-04:00",
+        ),
+    ],
+)
+async def test_edits_keep_the_place_a_shot_was_logged(
+    hass: HomeAssistant,
+    init_integration: MockConfigEntry,
+    logged: str,
+    edited: str,
+    expected: str,
+) -> None:
+    """Home Assistant hands edits over in its own zone; the shot keeps its own."""
+    await hass.config.async_set_time_zone("America/New_York")
+    coordinator = init_integration.runtime_data
+    await coordinator.async_import_shots([{"when": logged, "beans": "House"}])
+    await hass.async_block_till_done()
+    uid = coordinator.data.shots[0].uid
+
+    # The to-do dialog always sends the due time back, even for a plain rename.
+    for due, stored in ((logged, logged), (edited, expected)):
+        await hass.services.async_call(
+            "todo",
+            "update_item",
+            {
+                "entity_id": ENTITY_ID,
+                "item": uid,
+                "rename": "Retagged",
+                "due_datetime": due,
+            },
+            blocking=True,
+        )
+        assert (await _get_items(hass))[0]["due"] == stored
