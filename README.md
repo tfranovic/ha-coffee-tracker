@@ -326,7 +326,7 @@ strategy:
 
 Without `entry_id` it generates one view per Coffee Tracker device. Each view
 has five sections: **Cups** (period tiles plus log/undo buttons), **Activity**
-(calendar, weekday and hourly charts), **Beans** (the selector, the per-bean
+(calendar, weekday and hourly charts), **Beans** (the selector, a field to add beans, the per-bean
 chart and the shot history), **Maintenance** (three groups of last-done, cups
 since, days since and a log button with a confirmation) and **Trends** (two
 statistics graphs on the total sensor).
@@ -385,6 +385,24 @@ type: custom:coffee-tracker-log-card
 entity: button.coffee_machine_log_cup
 name: Log Cup
 ```
+
+### The bean and shot history cards
+
+Both are on the generated dashboard. On a hand-built one, add them as:
+
+```yaml
+type: custom:coffee-tracker-add-beans-card   # adds a bean type and selects it
+entity: select.coffee_machine_beans
+```
+
+```yaml
+type: custom:coffee-tracker-shots-card       # change beans or time, or delete
+entity: todo.coffee_machine_shot_log
+title: Shot History
+```
+
+The shot history offers the available beans as a drop-down, and shows and edits
+each shot at the local time where it was logged.
 
 ---
 

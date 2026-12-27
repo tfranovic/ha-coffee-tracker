@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-27
+
+### Added
+
+- `custom:coffee-tracker-add-beans-card`, a field and button that add a bean type
+  and select it. The generated dashboard shows it under *Current Beans*.
+- `custom:coffee-tracker-shots-card`, a shot history where the beans are picked
+  from a drop-down of the available types. It replaces the to-do list card on the
+  generated dashboard, and shows each shot at the local time it was logged.
+
+### Fixed
+
+- The charts update right after a shot is retagged or re-timed from the new card.
+
 ## [0.2.0] - 2026-12-27
 
 ### Added
@@ -73,7 +87,8 @@ First release.
 - Local-midnight and days-since-anniversary listeners so period and days-since
   values roll over without polling.
 
-[Unreleased]: https://github.com/tfranovic/ha-coffee-tracker/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/tfranovic/ha-coffee-tracker/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/tfranovic/ha-coffee-tracker/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/tfranovic/ha-coffee-tracker/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/tfranovic/ha-coffee-tracker/compare/v0.1...v0.1.1
 [0.1.0]: https://github.com/tfranovic/ha-coffee-tracker/releases/tag/v0.1

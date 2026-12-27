@@ -1,16 +1,18 @@
 /**
  * Coffee Tracker frontend module.
  *
- * Ships four custom elements:
+ * Ships six custom elements:
  *   - <coffee-tracker-card>            four statistics views for the ledger
  *   - <coffee-tracker-card-editor>     the visual editor for the card
+ *   - <coffee-tracker-add-beans-card>  a field and button that add a bean type
+ *   - <coffee-tracker-shots-card>      the shot history, with a bean drop-down per shot
  *   - <coffee-tracker-log-card>        a Log Cup tile that sends the browser's time zone
  *   - ll-strategy-dashboard-coffee-tracker  the generated dashboard
  *
  * Hand-written plain ES2020: no build step, no imports, no dependencies.
  */
 (() => {
-  const VERSION = "0.2.0";
+  const VERSION = "0.2.1";
 
   if (customElements.get('coffee-tracker-card')) return;
 
@@ -20,6 +22,7 @@
   const HOUR = 3600000;
   const DAY = 86400000;
   const REFRESH_MS = 5 * 60 * 1000;
+  const LEDGER_EVENT = 'coffee-tracker-ledger-edited';
   const VIEWS = ['calendar', 'weekday', 'hourly', 'beans'];
 
   /* ------------------------------------------------------------------ card */
@@ -60,10 +63,14 @@
         }
       };
       document.addEventListener('visibilitychange', this._visHandler);
+      // Retagging or re-timing a shot does not change any entity state.
+      this._ledgerHandler = () => { if (this._hass && this._config) this._fetch(); };
+      window.addEventListener(LEDGER_EVENT, this._ledgerHandler);
     }
 
     disconnectedCallback() {
       if (this._visHandler) document.removeEventListener('visibilitychange', this._visHandler);
+      window.removeEventListener(LEDGER_EVENT, this._ledgerHandler);
     }
 
     set hass(hass) {
@@ -497,6 +504,283 @@
     }
   }
 
+  /* ------------------------------------------------------------ bean cards */
+
+  const CONTROL_CSS =
+    ':host{display:block;height:100%}' +
+    'ha-card{height:100%;box-sizing:border-box;overflow:hidden;display:flex;flex-direction:column}' +
+    'input,select,button{font:inherit;color:var(--primary-text-color);box-sizing:border-box}' +
+    'input,select{background:var(--secondary-background-color);border:1px solid var(--divider-color);border-radius:8px;padding:0 10px;height:40px;min-width:0}' +
+    'button{cursor:pointer;border:none;border-radius:8px;height:40px;padding:0 14px;background:none}' +
+    'button:disabled{opacity:0.5;cursor:default}' +
+    ':focus-visible{outline:2px solid var(--primary-color);outline-offset:1px}' +
+    '.msg{color:var(--secondary-text-color);padding:12px 16px}';
+
+  const el = (tag, props, children) => {
+    const node = Object.assign(document.createElement(tag), props || {});
+    (children || []).forEach((child) => node.appendChild(child));
+    return node;
+  };
+
+  const deviceOf = (hass, entityId) => {
+    const entry = ((hass && hass.entities) || {})[entityId];
+    return (entry && entry.device_id) || null;
+  };
+
+  /** The coffee_tracker entity of one domain on the same device. */
+  const siblingOf = (hass, entityId, domain) => {
+    const device = deviceOf(hass, entityId);
+    const hit = device && Object.values(hass.entities).find((e) =>
+      e.device_id === device && e.platform === 'coffee_tracker' &&
+      String(e.entity_id).indexOf(domain + '.') === 0);
+    return hit ? hit.entity_id : null;
+  };
+
+  class CoffeeTrackerAddBeansCard extends HTMLElement {
+    static getStubConfig(hass) {
+      const hit = Object.values((hass && hass.entities) || {}).find((e) =>
+        e.platform === 'coffee_tracker' && String(e.entity_id).indexOf('select.') === 0);
+      return { entity: hit ? hit.entity_id : 'select.coffee_machine_beans' };
+    }
+
+    setConfig(config) {
+      if (!config.entity) throw new Error('Please define the beans select entity');
+      this._config = config;
+      if (!this.shadowRoot) this._build();
+    }
+
+    set hass(hass) { this._hass = hass; }
+
+    getCardSize() { return 1; }
+
+    getGridOptions() { return { columns: 12, rows: 1, min_columns: 6 }; }
+
+    _build() {
+      this.attachShadow({ mode: 'open' });
+      this._input = el('input', { type: 'text', name: 'beans', placeholder: 'New beans', autocomplete: 'off', enterKeyHint: 'done' });
+      this._input.setAttribute('aria-label', 'New beans');
+      this._button = el('button', { type: 'submit', className: 'add', textContent: 'Add beans', disabled: true });
+      this._input.addEventListener('input', () => { this._button.disabled = !this._input.value.trim(); });
+      const form = el('form', {}, [this._input, this._button]);
+      form.addEventListener('submit', (ev) => { ev.preventDefault(); this._add(); });
+      this.shadowRoot.append(
+        el('style', { textContent: CONTROL_CSS +
+          'form{display:flex;gap:8px;align-items:center;padding:0 10px;height:100%;min-height:56px}' +
+          'input{flex:1}' +
+          '.add{background:var(--primary-color);color:var(--text-primary-color,#fff);white-space:nowrap}' }),
+        el('ha-card', {}, [form]));
+    }
+
+    async _add() {
+      const name = this._input.value.trim();
+      if (!name || !this._hass || this._busy) return;
+      const data = { name: name };
+      const device = deviceOf(this._hass, this._config.entity);
+      if (device) data.device_id = device;
+      this._busy = true;
+      this._button.disabled = true;
+      try {
+        await this._hass.callService('coffee_tracker', 'add_bean_type', data);
+        this._input.value = '';
+      } catch (e) {
+        // Home Assistant shows the error; keep the name so it can be retried.
+      } finally {
+        this._busy = false;
+        this._button.disabled = !this._input.value.trim();
+      }
+    }
+  }
+
+  const SHOTS_PAGE = 50;
+
+  class CoffeeTrackerShotsCard extends HTMLElement {
+    static getStubConfig(hass) {
+      const hit = Object.values((hass && hass.entities) || {}).find((e) =>
+        e.platform === 'coffee_tracker' && String(e.entity_id).indexOf('todo.') === 0);
+      return { entity: hit ? hit.entity_id : 'todo.coffee_machine_shot_log' };
+    }
+
+    setConfig(config) {
+      if (!config.entity) throw new Error('Please define the shot log to-do entity');
+      const moved = this._config && this._config.entity !== config.entity;
+      this._config = config;
+      this._limit = this._limit || SHOTS_PAGE;
+      if (!this.shadowRoot) {
+        this.attachShadow({ mode: 'open' });
+        this._title = el('h1', { className: 'title' });
+        this._list = el('div', { className: 'list' });
+        this._list.addEventListener('focusout', () => {
+          // Let focus settle: moving between two controls is not leaving the list.
+          setTimeout(() => { if (this._stale) this._render(); }, 0);
+        });
+        this.shadowRoot.append(
+          el('style', { textContent: CONTROL_CSS +
+            '.title{font-size:1.25rem;font-weight:400;line-height:1.6;padding:16px 16px 8px;margin:0;color:var(--primary-text-color)}' +
+            '.list{overflow-y:auto;flex:1;min-height:0;max-height:var(--coffee-tracker-shots-height,480px);padding:0 16px 8px}' +
+            '.shot{display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:8px 0;border-bottom:1px solid var(--divider-color)}' +
+            '.shot:last-child{border-bottom:none}' +
+            '.beans{flex:1 1 150px;text-overflow:ellipsis}' +
+            '.when{flex:1 1 185px}' +
+            '.del{flex:none;padding:0 8px;color:var(--secondary-text-color)}' +
+            '.del.sure{color:var(--error-color)}' +
+            '.more{width:100%;color:var(--primary-color)}' }),
+          el('ha-card', {}, [this._title, this._list]));
+      }
+      this._title.textContent = config.title || '';
+      this._title.hidden = !config.title;
+      if (moved) {
+        this._unsubscribe();
+        this._subscribe();
+      }
+    }
+
+    set hass(hass) {
+      const reconnected = this._hass && this._hass.connection !== hass.connection;
+      this._hass = hass;
+      if (reconnected) this._unsubscribe();
+      this._subscribe();
+      const options = this._options();
+      const key = JSON.stringify(options);
+      if (key !== this._optionsKey) {
+        this._optionsKey = key;
+        this._render();
+      }
+    }
+
+    connectedCallback() { this._subscribe(); }
+
+    disconnectedCallback() { this._unsubscribe(); }
+
+    getCardSize() { return 6; }
+
+    getGridOptions() { return { columns: 12, rows: 6, min_columns: 6, min_rows: 3 }; }
+
+    _options() {
+      const id = siblingOf(this._hass, this._config.entity, 'select');
+      const st = id && this._hass.states[id];
+      return (st && st.attributes && st.attributes.options) || [];
+    }
+
+    _subscribe() {
+      if (this._sub || !this._hass || !this._config || !this.isConnected) return;
+      const sub = this._hass.connection.subscribeMessage(
+        (msg) => {
+          if (this._sub !== sub) return;
+          this._items = msg.items || [];
+          this._render();
+        },
+        { type: 'todo/item/subscribe', entity_id: this._config.entity });
+      this._sub = sub;
+      sub.catch((e) => {
+        if (this._sub !== sub) return;
+        this._items = null;
+        this._list.replaceChildren(el('div', {
+          className: 'msg',
+          textContent: 'Shot history unavailable: ' + ((e && e.message) || e),
+        }));
+      });
+    }
+
+    _unsubscribe() {
+      const sub = this._sub;
+      this._sub = null;
+      if (sub) sub.then((unsub) => unsub()).catch(() => {});
+    }
+
+    _render() {
+      if (!this._items || !this._hass) return;
+      const active = this.shadowRoot.activeElement;
+      if (active && active.matches('select,input')) {
+        // Rebuilding would close the picker being used; focusout catches up.
+        this._stale = true;
+        return;
+      }
+      this._stale = false;
+      if (!this._items.length) {
+        this._list.replaceChildren(el('div', { className: 'msg', textContent: 'No shots logged yet' }));
+        return;
+      }
+      const options = this._options();
+      const top = this._list.scrollTop;
+      const rows = this._items.slice(0, this._limit).map((item) => this._row(item, options));
+      if (this._items.length > this._limit) {
+        const more = el('button', { type: 'button', className: 'more', textContent: 'Show older shots' });
+        more.addEventListener('click', () => { this._limit += SHOTS_PAGE; this._render(); });
+        rows.push(more);
+      }
+      this._list.replaceChildren(...rows);
+      this._list.scrollTop = top;
+    }
+
+    _row(item, options) {
+      const beans = el('select', { className: 'beans' });
+      beans.setAttribute('aria-label', 'Beans');
+      // A shot may carry beans that have since been removed from the list.
+      const names = options.indexOf(item.summary) < 0 ? [item.summary].concat(options) : options;
+      names.forEach((name) => beans.appendChild(el('option', { value: name, textContent: name })));
+      beans.value = item.summary;
+      beans.addEventListener('change', () => {
+        const rename = beans.value;
+        beans.blur();
+        if (rename !== item.summary) this._call('update_item', { item: item.uid, rename: rename });
+      });
+
+      // The time as written, so a shot logged abroad shows its own local time.
+      const wall = String(item.due || '').slice(0, 16);
+      const when = el('input', { type: 'datetime-local', className: 'when', value: wall, required: true });
+      when.setAttribute('aria-label', 'Logged at');
+      when.addEventListener('keydown', (ev) => { if (ev.key === 'Enter') when.blur(); });
+      // Not on change, which fires for every digit typed.
+      when.addEventListener('blur', () => {
+        const value = when.value.slice(0, 16);
+        if (!value) when.value = wall;
+        else if (value !== wall) this._call('update_item', { item: item.uid, due_datetime: this._due(item.due, value) });
+      });
+
+      const del = el('button', { type: 'button', className: 'del', title: 'Delete shot' }, [el('ha-icon', { icon: 'mdi:delete-outline' })]);
+      del.setAttribute('aria-label', 'Delete shot');
+      del.addEventListener('click', () => {
+        if (del.classList.contains('sure')) {
+          del.disabled = true;
+          this._call('remove_item', { item: [item.uid] });
+          return;
+        }
+        del.classList.add('sure');
+        del.textContent = 'Delete?';
+        del.setAttribute('aria-label', 'Confirm delete');
+        setTimeout(() => { if (del.isConnected && !del.disabled) del.replaceWith(this._row(item, options).lastChild); }, 4000);
+      });
+      return el('div', { className: 'shot' }, [beans, when, del]);
+    }
+
+    /**
+     * A corrected time at the place the shot was logged. Shots from Home
+     * Assistant's own zone are sent without an offset, so the server applies the
+     * right one for the new date.
+     */
+    _due(due, wall) {
+      const tz = (this._hass.config && this._hass.config.time_zone) || undefined;
+      const parts = {};
+      new Intl.DateTimeFormat('en-US', {
+        timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit',
+        day: '2-digit', hour: '2-digit', minute: '2-digit',
+      }).formatToParts(new Date(due)).forEach((p) => { parts[p.type] = p.value; });
+      const home = parts.year + '-' + parts.month + '-' + parts.day + 'T' + parts.hour + ':' + parts.minute;
+      const offset = /(Z|[+-]\d\d:\d\d)$/.exec(due);
+      return wall + ':00' + (home === due.slice(0, 16) || !offset ? '' : offset[1]);
+    }
+
+    async _call(service, data) {
+      try {
+        await this._hass.callService('todo', service, data, { entity_id: this._config.entity });
+        window.dispatchEvent(new CustomEvent(LEDGER_EVENT));
+      } catch (e) {
+        // Home Assistant shows the error; put the stored values back.
+        this._render();
+      }
+    }
+  }
+
   /* ---------------------------------------------------------------- editor */
 
   const EDITOR_SCHEMA = [
@@ -789,6 +1073,11 @@
             grid_options: { columns: 12 },
           }),
           {
+            type: 'custom:coffee-tracker-add-beans-card',
+            entity: ids.beans,
+            grid_options: { columns: 12 },
+          },
+          {
             type: 'custom:coffee-tracker-card',
             view: 'beans',
             entity: ids.shot_log,
@@ -796,11 +1085,9 @@
             grid_options: { columns: 12 },
           },
           {
-            type: 'todo-list',
+            type: 'custom:coffee-tracker-shots-card',
             entity: ids.shot_log,
             title: 'Shot History',
-            display_order: 'duedate_desc',
-            hide_create: true,
             grid_options: { columns: 12, rows: 6 },
           },
         ],
@@ -878,6 +1165,8 @@
   customElements.define('coffee-tracker-card', CoffeeTrackerCard);
   customElements.define('coffee-tracker-card-editor', CoffeeTrackerCardEditor);
   customElements.define('coffee-tracker-log-card', CoffeeTrackerLogCard);
+  customElements.define('coffee-tracker-add-beans-card', CoffeeTrackerAddBeansCard);
+  customElements.define('coffee-tracker-shots-card', CoffeeTrackerShotsCard);
   customElements.define(
     'll-strategy-dashboard-coffee-tracker',
     CoffeeTrackerDashboardStrategy
@@ -896,6 +1185,20 @@
     type: 'coffee-tracker-log-card',
     name: 'Coffee Tracker Log Cup',
     description: 'Logs a cup at the local time of the device you tap it on',
+    preview: false,
+    documentationURL: 'https://github.com/tfranovic/ha-coffee-tracker',
+  });
+
+  window.customCards.push({
+    type: 'coffee-tracker-add-beans-card',
+    name: 'Coffee Tracker Add Beans',
+    description: 'Adds a bean type and selects it',
+    preview: false,
+    documentationURL: 'https://github.com/tfranovic/ha-coffee-tracker',
+  }, {
+    type: 'coffee-tracker-shots-card',
+    name: 'Coffee Tracker Shot History',
+    description: 'The shot ledger, with a bean drop-down and an editable time per shot',
     preview: false,
     documentationURL: 'https://github.com/tfranovic/ha-coffee-tracker',
   });
