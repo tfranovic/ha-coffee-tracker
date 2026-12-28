@@ -12,7 +12,7 @@
  * Hand-written plain ES2020: no build step, no imports, no dependencies.
  */
 (() => {
-  const VERSION = "0.2.1";
+  const VERSION = "0.2.2";
 
   if (customElements.get('coffee-tracker-card')) return;
 
@@ -183,6 +183,13 @@
       return rv + (rv === 1 ? ' cup' : ' cups');
     }
 
+    /** Cups, plus their share of all the cups the view counted. */
+    _cupsShare(v, total) {
+      if (!(total > 0)) return this._cups(v);
+      const pct = new Intl.NumberFormat(this._lang(), { style: 'percent', maximumFractionDigits: 1 });
+      return this._cups(v) + ' (' + pct.format(v / total) + ')';
+    }
+
     async _fetch() {
       this._fetchedAt = Date.now();
       if (this._view === 'beans') {
@@ -272,7 +279,8 @@
         const cr = card.getBoundingClientRect();
         const r = t.getBoundingClientRect();
         let x = r.left - cr.left + r.width / 2;
-        x = Math.max(50, Math.min(x, cr.width - 50));
+        const half = tip.offsetWidth / 2;
+        x = Math.max(half, Math.min(x, cr.width - half));
         tip.style.left = x + 'px';
         tip.style.top = (r.top - cr.top - 6) + 'px';
       };
@@ -306,7 +314,7 @@
         out += '<text x="' + (left + nameW - 8) + '" y="' + (y + rowH / 2 + 4) + '" font-size="12" text-anchor="end">' + this._esc(label) + '</text>';
         out += '<rect x="' + (left + nameW) + '" y="' + (y + rowH / 2 - 9) + '" width="' + bw + '" height="18" rx="4" fill="' + color + '"></rect>';
         out += '<text class="cnt" x="' + (left + nameW + bw + 8) + '" y="' + (y + rowH / 2 + 4) + '" font-size="12">' + Math.round(v) + '</text>';
-        out += '<rect x="0" y="' + y + '" width="' + W + '" height="' + rowH + '" fill="none" pointer-events="all" data-tip="' + this._esc(name) + ': ' + this._cups(v) + '"></rect>';
+        out += '<rect x="0" y="' + y + '" width="' + W + '" height="' + rowH + '" fill="none" pointer-events="all" data-tip="' + this._esc(name) + ': ' + this._cupsShare(v, this._rows.length) + '"></rect>';
       });
       this._shell('<div class="wrap"><svg viewBox="0 0 ' + W + ' ' + H + '" width="100%">' + out + '</svg></div>');
     }
@@ -398,6 +406,8 @@
     }
 
     _bars(labels, values, color) {
+      // Not the sum of values: the hourly view can leave some hours out.
+      const total = this._points.reduce((sum, pt) => sum + pt.cups, 0);
       const n = labels.length;
       const W = 620, H = 170;
       const left = 8, top = 14, bottom = 18;
@@ -415,7 +425,7 @@
         if (v > 0) {
           out += '<rect x="' + x.toFixed(1) + '" y="' + y + '" width="' + bw.toFixed(1) + '" height="' + Math.max(h, 2) + '" rx="3" fill="' + color + '"></rect>';
         }
-        out += '<rect x="' + (left + i * step).toFixed(1) + '" y="' + top + '" width="' + step.toFixed(1) + '" height="' + plotH + '" fill="none" pointer-events="all" data-tip="' + labels[i] + ': ' + this._cups(v) + '"></rect>';
+        out += '<rect x="' + (left + i * step).toFixed(1) + '" y="' + top + '" width="' + step.toFixed(1) + '" height="' + plotH + '" fill="none" pointer-events="all" data-tip="' + labels[i] + ': ' + this._cupsShare(v, total) + '"></rect>';
         out += '<text x="' + cx.toFixed(1) + '" y="' + (H - 4) + '" font-size="' + (n > 10 ? 10 : 12) + '" text-anchor="middle">' + labels[i] + '</text>';
       }
       return '<div class="wrap"><svg viewBox="0 0 ' + W + ' ' + H + '" width="100%">' + out + '</svg></div>';

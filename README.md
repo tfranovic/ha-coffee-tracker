@@ -373,6 +373,10 @@ the total sensor, and count each shot at the local time where it was logged. For
 history from before the ledger's first shot they use the sensor's long-term
 statistics, in Home Assistant's time zone.
 
+Hover over or tap a bar in the `weekday`, `hourly` and `beans` views to see its
+cups and their percentage of all the cups the view counted. In the `hourly` view
+that includes cups outside the hours shown.
+
 ### The Log Cup card
 
 `custom:coffee-tracker-log-card` is a tile that calls `coffee_tracker.log_cup`

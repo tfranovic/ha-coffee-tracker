@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.2.2] - 2026-12-28
+
+### Added
+
+- The tooltips on the weekday, hourly and beans charts show each bar's share of
+  all the cups the chart counts, including cups in hours the hourly chart hides.
+
+### Fixed
+
+- Chart tooltips no longer stick out past the edge of the card.
+
 ## [0.2.1] - 2026-12-27
 
 ### Added
@@ -87,7 +98,8 @@ First release.
 - Local-midnight and days-since-anniversary listeners so period and days-since
   values roll over without polling.
 
-[Unreleased]: https://github.com/tfranovic/ha-coffee-tracker/compare/v0.2.1...HEAD
+[Unreleased]: https://github.com/tfranovic/ha-coffee-tracker/compare/v0.2.2...HEAD
+[0.2.2]: https://github.com/tfranovic/ha-coffee-tracker/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/tfranovic/ha-coffee-tracker/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/tfranovic/ha-coffee-tracker/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/tfranovic/ha-coffee-tracker/compare/v0.1...v0.1.1
